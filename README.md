@@ -1,191 +1,48 @@
-# Kryptonite ML Challenge 2026
+**English** · [Русский](README.ru.md)
 
-Репозиторий команды **Квадрицепс** для задачи распознавания дикторов по голосу.
-Главная пользовательская точка входа — [`run.sh`](./run.sh), который собирает
-финальный `submission.csv` из тестового CSV и аудиофайлов.
+# Kryptonite ML Challenge 2026 · Finding recordings of the same speaker
 
-## Быстрый старт для submission
+Given a short recording, can we find ten others by the same speaker, even when the microphone, background noise or room acoustics change? Our team, Kvadriceps, built a system that ranks other recordings in the test set for each input clip.
 
-По умолчанию запускается финальный путь `w2v-trt`: скрипт собирает Docker-образ,
-докачивает недостающие веса выбранной модели в `data/models/...` и записывает
-итоговый файл в корень репозитория как `submission.csv`.
+[Final report · PDF, Russian](docs/kryptonite-tembr-final-report.pdf) · [Slides · PDF, Russian](docs/kryptonite-tembr-presentation.pdf) · [Experiment log](docs/experiment_log.md)
 
-```bash
-./run.sh --test-csv "/path/to/test_public.csv" --data-root "/path/to/data_root"
-```
+## How to read the score
 
-Пример для локальной раскладки данных:
+Our [recorded W2V submission](research/docs/trails/current-public-submission-artifact.md) scored **0.8344 on the public leaderboard**. The organizers measure precision at K. If eight of the ten returned clips feature the same speaker as the query, that row scores 0.8. The leaderboard averages this fraction across rows.
 
-```bash
-./run.sh \
-  --test-csv "data/Для участников/test_public.csv" \
-  --data-root "data/Для участников"
-```
+The organizers keep the speaker labels hidden. The [local validator](scripts/validate_submission.py) checks the file format, so a passing check alone cannot reproduce the leaderboard score.
 
-Если в CSV строки имеют вид `test_public/000001.flac`, то `--data-root` должен
-указывать на папку, внутри которой лежит каталог `test_public/`.
+![Public leaderboard scores over successive experiments](research/docs/assets/public-lb-score.svg)
 
-В host mode можно передавать и абсолютные пути вне репозитория: wrapper сам
-примонтирует внешний `CSV` и `data-root` в контейнер.
+[Submission times](research/docs/assets/speed-comparison.svg) · [Exploratory notebook](research/notebooks/eda.ipynb) · [Research notes](research/README.md)
 
-Результаты запуска:
+## From a file list to a submission
 
-| Путь | Что появится |
-| --- | --- |
-| `submission.csv` | Итоговый файл для загрузки |
-| `data/submission_entrypoint/` | Промежуточные артефакты, валидация и служебные файлы |
-| `data/models/` | Автоматически скачанные веса и runtime-артефакты |
+The [input CSV](docs/model-task-contract.md) has one `filepath` per row. For example, if a row contains `test_public/clip.flac`, point `--data-root` at the directory containing `test_public/`.
 
-Минимальные параметры:
+The model converts each recording into a vector and searches for nearby vectors. The output `submission.csv` preserves the input order and adds a `neighbours` column. Each cell contains a comma-separated list of **row indices** from the input. The default is ten distinct indices, excluding the query itself. The system returns no speaker names.
 
-| Параметр | Назначение |
-| --- | --- |
-| `--test-csv` | CSV со списком файлов и колонкой `filepath` |
-| `--data-root` | Корневая папка для путей из `filepath` |
-| `--output-dir` | Куда писать промежуточные файлы; по умолчанию `data/submission_entrypoint` |
-| `--model` | Модель для submission; по умолчанию `w2v-trt`, альтернатива `campp-pt` |
-| `--offline` | Не скачивать недостающие веса из сети |
+## Run on challenge data
 
-Полные organizer-facing параметры:
+Use only recordings you have permission to process for speaker comparison. The competition audio is separate from the repository. Keep recordings, voice vectors and results private.
 
-| Параметр | По умолчанию | Назначение |
-| --- | --- | --- |
-| `--model` | `w2v-trt` | Выбор модели: `w2v-trt` или `campp-pt` |
-| `--test-csv` | нет | Путь к входному CSV |
-| `--data-root` | нет | Корневая папка для путей из `filepath` |
-| `--output-dir` | `data/submission_entrypoint` | Куда писать промежуточные файлы |
-| `--device` | `cuda` | Устройство инференса |
-| `--batch-size` | зависит от модели | Переопределение основного размера батча |
-| `--top-k` | `10` | Сколько соседей писать в `submission.csv`; внутри tail-скриптов передаётся как `--output-top-k` / `output_top_k` |
-| `--offline` | выключен | Запретить скачивание весов из сети |
-| `--dry-run` | выключен | Только показать команды без запуска |
-
-Параметры моделей по умолчанию:
-
-| Модель | Бэкенд | Батч | Дополнительно |
-| --- | --- | --- | --- |
-| `w2v-trt` | TensorRT | `512` | `num-workers=4`, `prefetch-factor=1`, `search-batch-size=4096`, `top-cache-k=300`, `crop-seconds=6.0`, `n-crops=3`, `precision=bf16` |
-| `campp-pt` | PyTorch | `256` | `frontend-workers=16`, `frontend-prefetch=256`, `search-batch-size=4096`, `top-cache-k=200`, `class-batch-size=4096`, `class-top-k=5` |
-
-Примеры переопределения:
+From the repository root, use Bash, uv, Docker and an NVIDIA GPU available to Docker. The default `w2v-trt` path needs a GPU compatible with the supplied TensorRT engine. Replace both paths with your local paths.
 
 ```bash
-./run.sh \
-  --model campp-pt \
-  --batch-size 96 \
-  --test-csv "/path/to/test_public.csv" \
-  --data-root "/path/to/data_root"
-
-CAMPP_BATCH_SIZE=384 ./run.sh \
-  --model campp-pt \
-  --test-csv "/path/to/test_public.csv" \
-  --data-root "/path/to/data_root"
-
-W2V_BATCH_SIZE=1536 ./run.sh \
-  --test-csv "/path/to/test_public.csv" \
-  --data-root "/path/to/data_root"
-
-TOP_K=100 ./run.sh \
-  --test-csv "/path/to/test_public.csv" \
-  --data-root "/path/to/data_root"
-
-./run.sh \
-  --offline \
-  --test-csv "/path/to/test_public.csv" \
-  --data-root "/path/to/data_root"
+./run.sh --test-csv /path/to/data/test_public.csv --data-root /path/to/data
 ```
 
-Для organizer-facing запуска размер батча задаётся через `run.sh`: либо флагом
-`--batch-size`, либо model-specific env (`CAMPP_BATCH_SIZE`, `W2V_BATCH_SIZE`).
-Ширина ответа задаётся через `--top-k` или `TOP_K`; это значение прокидывается в
-исследовательские tail-скрипты как `output_top_k`. Редактировать research-конфиги
-под конкретную GPU не требуется.
+The [launcher](run.sh) fetches missing [model files](deployment/artifacts.toml), builds the image, runs the search and validates the output. Save any previous `submission.csv` before running. Intermediate files go to `data/submission_entrypoint/`.
 
-Что скачивается автоматически:
-
-| Модель | Артефакты |
+| Option | When to use it |
 | --- | --- |
-| `w2v-trt` | TensorRT engine `data/models/w2v_trt/model.plan` и teacher bundle `data/models/w2v_trt/teacher_peft/` |
-| `campp-pt` | Checkpoint `data/models/campp/campp_encoder.pt` |
+| `--model campp-pt` | Run the alternative CAM++ model with PyTorch. |
+| `--batch-size 96` | Reduce the number of clips per batch if GPU memory is tight. |
+| `--top-k 10` | Set the number of neighbours per query. The competition accepts 10 to 999. |
+| `--offline` | Use cached model files. Building the Docker image may still require network access. |
 
-## Навигация
+[Deployment notes](deployment/README.md) · [Tests](tests/)
 
-| Что нужно найти | Путь | Зачем |
-| --- | --- | --- |
-| Финальный отчёт | [docs/kryptonite-tembr-final-report.pdf](./docs/kryptonite-tembr-final-report.pdf) | Описание подхода, результата и выводов для организаторов |
-| Презентация | [docs/kryptonite-tembr-presentation.pdf](./docs/kryptonite-tembr-presentation.pdf) | Краткая защита решения в формате слайдов |
-| EDA notebook | [research/notebooks/eda.ipynb](./research/notebooks/eda.ipynb) | Разведочный анализ данных и артефактов |
-| Графики | [research/docs/assets/](./research/docs/assets/) | Готовые изображения для README, отчёта и анализа экспериментов |
-| Лог экспериментов | [docs/experiment_log.md](./docs/experiment_log.md) | Краткая история запусков, public leaderboard и принятых решений |
-| Контракт входа/выхода | [docs/model-task-contract.md](./docs/model-task-contract.md) | Формат входного CSV и итогового `submission.csv` |
-| Manifest весов | [deployment/artifacts.toml](./deployment/artifacts.toml) | Список runtime-артефактов и публичных ссылок на веса |
-| Research-раздел | [research/README.md](./research/README.md) | Полная исследовательская часть: EDA, trails, скрипты и архивы |
+**Team Kvadriceps** — Maksim Kleshchenok, Rustam Sakhabutdinov, Roman Gromov and Aleksey Galiev.
 
-## Структура репозитория
-
-| Путь | Назначение |
-| --- | --- |
-| `docs/` | Финальная документация, отчёт, контракт и журнал экспериментов. |
-| `configs/` | Общие и будущие финальные runtime-конфиги. |
-| `scripts/` | Корневые CLI-вспомогательные скрипты. Основной entrypoint живёт в `run.sh`. |
-| `deployment/` | Docker, manifest весов и материалы финального runtime. |
-| `code/campp/` | Основной CAM++ baseline и финальный MS42-style runtime. |
-| `research/archive/legacy-baselines/wavlm/` | Архивный WavLM baseline; не участвует в текущем финальном submit path. |
-| `src/kryptonite/` | Общий библиотечный код проекта. |
-| `tests/` | Тесты живого кода и финального пути. |
-| `research/` | EDA, notebooks, журнал экспериментов, benchmark-скрипты, архивы и historical runbooks. |
-| `artifacts/` | Локальные выходные файлы, логи, кеши и recorded runtime results. |
-| `data/` | Локальные данные, веса, логи, runs и submissions. |
-
-## Текущий лучший public-кандидат
-
-На текущем снимке репозитория лучший зафиксированный public-результат — `0.8344`.
-Он получен финальным `w2v-trt` / W2V-путём, который используется в быстром старте
-по умолчанию.
-
-Подробности по кандидату зафиксированы в
-[`research/docs/trails/current-public-submission-artifact.md`](./research/docs/trails/current-public-submission-artifact.md).
-
-## Графики
-
-Готовые графики лежат в [`research/docs/assets/`](./research/docs/assets/):
-
-- [`public-lb-score.svg`](./research/docs/assets/public-lb-score.svg) — динамика public leaderboard score.
-- [`speed-comparison.svg`](./research/docs/assets/speed-comparison.svg) — сравнение скорости полного формирования submission.
-
-![Динамика public leaderboard score](./research/docs/assets/public-lb-score.svg)
-
-![Сравнение скорости полного формирования submission](./research/docs/assets/speed-comparison.svg)
-
-## Задача
-
-Организаторы поставили задачу построить модель распознавания по голосу, устойчивую
-к искажениям аудиосигнала в реальных сценариях эксплуатации речевых интерфейсов и
-систем обработки звука.
-
-Решение должно быть устойчиво к:
-
-- искажениям акустической среды;
-- посторонним шумам;
-- реверберации;
-- большому расстоянию до микрофона;
-- искажениям каналов связи.
-
-Материалы организаторов:
-
-- [Файл постановки](<./research/archive/org-materials/Файл постановки.pdf>)
-- [Критерии оценки](<./research/archive/org-materials/Критерии оценки.pdf>)
-- [Шаблон отчета](<./research/archive/org-materials/Шаблон отчета.docx>)
-- [Датасет](https://cloud.mail.ru/public/nfCM/TJyFmWocA)
-- [Шаблон submission CSV](https://lk.dataton-kryptonite.ru/storage/docs/doc-1775874035.csv)
-
-## Команда
-
-Команда: **Квадрицепс**
-
-Участники:
-
-- Максим Клещенок
-- Сахабутдинов Рустам
-- Роман Громов
-- Алексей Галиев
+[Original team notes · Russian](TECHNICAL.ru.md) include earlier batch sizes and deployment details. For current defaults, use `./run.sh --help`.
