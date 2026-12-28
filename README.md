@@ -49,6 +49,6 @@ The [launcher](run.sh) fetches missing [model files](deployment/artifacts.toml),
 
 [Deployment notes](deployment/README.md) · [Tests](tests/)
 
-**Team Kvadriceps** — Maksim Kleshchenok, Rustam Sakhabutdinov, Roman Gromov and Aleksey Galiev.
+**[Team Kvadriceps](https://github.com/gulldan/Kryptonite-ML-Challenge-2026/blob/e2c7bfbf28d24a7cb960a3a36691b4c750f83b74/TECHNICAL.ru.md#L182-L191)** — Maksim Kleshchenok, Rustam Sakhabutdinov, Roman Gromov and Aleksey Galiev.
 
 [Original team notes · Russian](TECHNICAL.ru.md) include earlier batch sizes and deployment details. For current defaults, use `./run.sh --help`.
