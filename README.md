@@ -2,19 +2,25 @@
 
 # Kryptonite ML Challenge 2026 · Finding recordings of the same speaker
 
-Given a short recording, can we find ten others by the same speaker, even when the microphone, background noise or room acoustics change? Our team, Kvadriceps, built a system that ranks other recordings in the test set for each input clip.
+Given one short recording, we looked for **ten other clips of the same speaker** across changes in microphone, noise and room acoustics. Our team, Kvadriceps, improved on the organizers’ baseline of **0.0779** and reached **0.8344** on the public leaderboard.
 
-[Final report · PDF, Russian](docs/kryptonite-tembr-final-report.pdf) · [Slides · PDF, Russian](docs/kryptonite-tembr-presentation.pdf) · [Experiment log](docs/experiment_log.md)
+![Public scores by model family. The organizers’ baseline scored 0.0779, the best CAM++ submission reached 0.7473 and W2V-BERT reached 0.8344.](research/docs/assets/public-lb-score.svg)
 
 ## How to read the score
 
-Our [recorded W2V submission](research/docs/trails/current-public-submission-artifact.md) scored **0.8344 on the public leaderboard**. The organizers measure precision at K. If eight of the ten returned clips feature the same speaker as the query, that row scores 0.8. The leaderboard averages this fraction across rows.
+Each dot is a submission. Our [best result](research/docs/trails/current-public-submission-artifact.md) came from W2V-BERT. If eight of the ten returned clips feature the same speaker as the query, that row scores 0.8. The leaderboard averages this fraction across rows.
 
 The organizers keep the speaker labels hidden. The [local validator](scripts/validate_submission.py) checks the file format, so a passing check alone cannot reproduce the leaderboard score.
 
-![Public leaderboard scores over successive experiments](research/docs/assets/public-lb-score.svg)
+## How much faster was CAM++?
 
-[Submission times](research/docs/assets/speed-comparison.svg) · [Exploratory notebook](research/notebooks/eda.ipynb) · [Research notes](research/README.md)
+In the [timing comparison](research/docs/assets/speed-comparison.svg), CAM++ with TensorRT was the fastest to produce a complete submission. It took **80.5 seconds** for the full test set, compared with **254.8 seconds** for the organizers’ baseline. Both runs started with the models already prepared.
+
+The scores on the timing chart refer to the original submissions. In a [separate leaderboard check](research/docs/trails/2026-04-16-speed-family-tensorrt-comparison.md#public-lb-follow-up), the faster CAM++ run scored **0.7381** against the original **0.7473**.
+
+[Final report · PDF, Russian](docs/kryptonite-tembr-final-report.pdf) · [Slides · PDF, Russian](docs/kryptonite-tembr-presentation.pdf) · [Experiment log](docs/experiment_log.md)
+
+[Exploratory notebook](research/notebooks/eda.ipynb) · [Research notes](research/README.md)
 
 ## From a file list to a submission
 
